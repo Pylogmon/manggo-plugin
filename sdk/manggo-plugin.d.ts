@@ -334,7 +334,7 @@ export type Speak<Config extends object = PluginConfig, SharedConfig extends obj
 export interface WordbookRequest {
   sourceText: string;
   translatedText: string;
-  /** Application language tags; not converted through the plugin language map. */
+  /** Manggo language tag such as en-US. Passed directly to the wordbook entry. */
   sourceLanguage: string;
   targetLanguage: string;
   /** The normalized translation, including a populated word for dictionaries. */
@@ -444,7 +444,11 @@ export interface PluginServiceBase {
   main?: string;
   /** Defaults to "<plugin id>#<service id>". */
   providerId?: string;
-  /** Application language tag/alias to service code; nonempty mappings take precedence. */
+  /**
+   * Maps Manggo tags (for example en-US or zh-Hans) to values received by the
+   * translation, OCR or speech entry.
+   * A nonempty map declares supported request languages, including auto when supported.
+   */
   language?: Record<string, string | number | boolean>;
   config?: PluginConfigField[];
   /** Merged with the manifest's permissions. */

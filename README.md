@@ -181,7 +181,7 @@ zip -r my-translator.mplugin manggo.plugin.json main.js icon.png
 | `iconName` | string | 否 | action 使用的 Material Symbols Rounded 图标名，默认 `extension`；按名称从完整目录选择。 |
 | `enabledByDefault` | boolean | 否 | action 安装后是否默认启用，默认 `true`。 |
 | `permissions` | string[] | 否 | 服务级权限，会与顶层权限合并。 |
-| `language` | object | 否 | Manggo 语言代码到插件所需语言代码的映射。 |
+| `language` | object | 否 | 当前服务支持的语言及其映射，见[语言映射](#语言映射)。 |
 | `config` | object[] | 否 | 配置表单。普通服务在服务编辑器中填写；action 在划词动作列表的编辑按钮中填写。 |
 
 服务类型及推荐入口名：
@@ -198,21 +198,27 @@ zip -r my-translator.mplugin manggo.plugin.json main.js icon.png
 
 ### 语言映射
 
-翻译、OCR 和语音服务可以通过 `language` 将 Manggo 语言代码映射为第三方 API 所需的值：
+Manggo 在应用内统一使用带连字符的 BCP 47 风格标签，例如 `en-US`、`ja-JP`、`km-KH`、`ar-Arab`。简体和繁体中文分别使用 `zh-Hans` 和 `zh-Hant`，巴西葡萄牙语和欧洲葡萄牙语分别使用 `pt-BR` 和 `pt-PT`。`auto` 表示由服务自动识别。
+
+翻译、OCR 和语音服务可通过 `services[].language` 声明支持的语言。清单左侧推荐使用 Manggo 标签，右侧填写入口函数需要收到的值。下面的服务支持自动识别及六种语言。 [完整语言列表](docs/languages.md)
 
 ```json
 {
   "language": {
     "auto": "auto",
-    "en_US": "en",
-    "zh_CN": "zh-Hans",
-    "zh_TW": "zh-Hant",
-    "ja_JP": "ja"
+    "en-US": "en",
+    "zh-Hans": "zh-Hans",
+    "zh-Hant": "zh-Hant",
+    "ja-JP": "ja",
+    "nl-NL": "nl",
+    "km-KH": "km"
   }
 }
 ```
 
-传给对应入口函数的语言参数已经完成映射。宿主先处理应用语言标签和旧版别名，优先使用非空映射，再采用通用语言代码回退；未知语言按原值传入。映射不是支持语言白名单，插件仍应校验第三方服务是否接受该语言。单词本请求中的语言标签不经过此映射。
+- 提供非空映射时，宿主会检查翻译的 `from` / `to`、OCR 和语音合成的 `language`。任一请求语言没有有效映射，宿主都会在调用入口前返回对应的不支持错误。服务接受自动识别时，也要声明 `auto` 的映射。
+- 翻译的 `from`、`to`、`options.detect`，以及 OCR 和语音合成的 `language`，收到的都是映射后的值。`options.detect` 是检测结果，缺失时沿用 `from`。省略映射或使用空对象时，宿主使用兼容代码，例如 `en-US` → `en`、`zh-Hans` → `zh`、`zh-Hant` → `zh-TW`、`nl-NL` → `nl`。由插件根据上游支持范围处理这些代码。
+- 结构化翻译返回的 `from` / `to` 和词典返回的 `dictionary.language` 可使用 Manggo 标签或映射后的值。宿主会将结果转换为 Manggo 标签。多个标签共用同一个映射值时，宿主会优先按本次请求的语言确定标签。单词本请求的语言字段使用 Manggo 标签，直接交给入口函数。
 
 ## 服务配置表单
 
@@ -498,8 +504,8 @@ Manifest：
   "resultType": "text",
   "language": {
     "auto": "auto",
-    "en_US": "en",
-    "zh_CN": "zh"
+    "en-US": "en",
+    "zh-Hans": "zh"
   }
 }
 ```
@@ -584,7 +590,7 @@ export async function translate(text, from, to, {config, utils, signal, setResul
 | `text` | 译文正文；结构化 `setResult` 传累计全文。 |
 | `format` | `plain`、`markdown` 或 `lines`。`plain`/`lines` 保持纯文本，Markdown 还遵从用户的渲染开关。 |
 | `thinking` | 独立显示的思考内容或状态，不进入复制、朗读和普通译文文本。 |
-| `from` / `to` | 可选的结果语言代码，缺失时沿用本次请求。 |
+| `from` / `to` | 可选的结果语言代码。可用 Manggo 标签或映射后的值，缺失时沿用本次请求。 |
 
 结构化快照与最终显式返回值都作为权威译文。无显式返回值时采用最新快照；字符串
 `setResult` 追加片段。省略 `format` 或 `thinking` 可保留此前元数据，传入 `thinking:""`
@@ -611,7 +617,7 @@ return {
   kind: "dictionary",
   dictionary: {
     word: "hello",
-    language: "en_US",
+    language: "en-US",
     pronunciations: [
       {
         label: "UK",
@@ -652,7 +658,7 @@ return {
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `word` | string | 否 | 原词，也是默认朗读文本；省略或空白时使用请求的原文。 |
-| `language` | string | 否 | 原词语言，例如 `en_US`。 |
+| `language` | string | 否 | 原词语言。可用 Manggo 标签（如 `en-US`）或映射后的值。 |
 | `pronunciations` | object[] | 否 | 音标和发音资源。 |
 | `meanings` | object[] | 否 | 按词性或义项组织的内容。 |
 | `tags` | string[] | 否 | 整个词条的标签。 |
@@ -877,8 +883,8 @@ export async function add(request, { config, utils }) {
 | --- | --- | --- |
 | `sourceText` | string | 原文，已去除首尾空白。 |
 | `translatedText` | string | 普通译文；词典结果会合并各义项的 `translations`，以换行分隔。 |
-| `sourceLanguage` | string | Manggo 源语言代码；必要时使用词条的 `dictionary.language`。 |
-| `targetLanguage` | string | Manggo 目标语言代码。 |
+| `sourceLanguage` | string | Manggo 源语言标签，例如 `en-US`。必要时使用词条的 `dictionary.language`。 |
+| `targetLanguage` | string | Manggo 目标语言标签，例如 `zh-Hans`。 |
 | `translationResult` | string \| object | 完整规范化结果：字符串、结构化译文或词典对象。 |
 
 成功时可以不返回值、返回 `true`、返回提示字符串，或返回 `{ success: true, message: "..." }`。失败时可以抛出异常、返回 `false`，或返回 `{ success: false, message: "..." }`。也可以使用 `ok` 代替 `success`，或使用 `error` 提供错误信息。
